@@ -6,8 +6,13 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		987BADC92F78D2D4004B90D9 /* CoreData.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 987BADC82F78D2D4004B90D9 /* CoreData.framework */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		987BAD9A2F772763004B90D9 /* StorageBenchmark.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StorageBenchmark.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		987BADC82F78D2D4004B90D9 /* CoreData.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreData.framework; path = System/Library/Frameworks/CoreData.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -23,6 +28,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				987BADC92F78D2D4004B90D9 /* CoreData.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -33,6 +39,7 @@
 			isa = PBXGroup;
 			children = (
 				987BAD9C2F772763004B90D9 /* StorageBenchmark */,
+				987BADC72F78D2D4004B90D9 /* Frameworks */,
 				987BAD9B2F772763004B90D9 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -43,6 +50,14 @@
 				987BAD9A2F772763004B90D9 /* StorageBenchmark.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		987BADC72F78D2D4004B90D9 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				987BADC82F78D2D4004B90D9 /* CoreData.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */

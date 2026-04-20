@@ -1,0 +1,82 @@
+import Foundation
+
+enum Backend: String, CaseIterable, Identifiable, Sendable {
+    case coreData  = "core_data"
+    case appendLog = "append_log"
+    case perFile   = "per_file"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .coreData:  return "Core Data"
+        case .appendLog: return "Append Log"
+        case .perFile:   return "Per-File"
+        }
+    }
+
+    func makeBackend() -> any StorageBackend {
+        switch self {
+        case .coreData:  return CoreDataBackend()
+        case .appendLog: return AppendLogBackend()
+        case .perFile:   return PerFileBackend()
+        }
+    }
+}
+
+enum FlushMode: String, CaseIterable, Identifiable, Sendable {
+    case `default`  = "default"
+    case aggressive = "aggressive"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .default:    return "Default (OS buffered)"
+        case .aggressive: return "Aggressive (F_FULLFSYNC)"
+        }
+    }
+}
+
+enum Workload: String, CaseIterable, Identifiable, Sendable {
+    case smallWrite = "small_write"
+    case largeWrite = "large_write"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .smallWrite: return "Small Writes (100 B – 1 KB)"
+        case .largeWrite: return "Large Writes (1 – 50 MB)"
+        }
+    }
+
+    /// Payload sizes (bytes) swept in each trial.
+    var payloadSizes: [Int] {
+        switch self {
+        case .smallWrite: return [100, 256, 512, 1_024]
+        case .largeWrite: return [1_000_000, 10_000_000, 50_000_000]
+        }
+    }
+
+    /// Number of measured writes per trial (warmup not included).
+    var writesPerTrial: Int {
+        switch self {
+        case .smallWrite: return 1_000
+        case .largeWrite: return 20
+        }
+    }
+
+    var trials: Int {
+        switch self {
+        case .smallWrite: return 5
+        case .largeWrite: return 3
+        }
+    }
+}
+
+struct BenchmarkConfig: Sendable {
+    var backend:   Backend   = .appendLog
+    var flushMode: FlushMode = .default
+    var workload:  Workload  = .smallWrite
+}
