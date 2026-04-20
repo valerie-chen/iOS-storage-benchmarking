@@ -3,8 +3,27 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var runner = BenchmarkRunner()
     @State private var config = BenchmarkConfig()
+    #if os(macOS)
+    @State private var selection: AppPanel? = .run
+    #endif
 
     var body: some View {
+        #if os(macOS)
+        NavigationSplitView {
+            List(selection: $selection) {
+                Label("Run", systemImage: "play.circle").tag(AppPanel.run)
+                Label("Results", systemImage: "chart.bar.xaxis").tag(AppPanel.results)
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 140, ideal: 160)
+        } detail: {
+            switch selection ?? .run {
+            case .run:     ConfigView(config: $config, runner: runner)
+            case .results: ResultsView(runner: runner)
+            }
+        }
+        .frame(minWidth: 960, minHeight: 620)
+        #else
         TabView {
             NavigationStack {
                 ConfigView(config: $config, runner: runner)
@@ -16,9 +35,12 @@ struct ContentView: View {
             }
             .tabItem { Label("Results", systemImage: "chart.bar.xaxis") }
         }
+        #endif
     }
 }
 
-#Preview {
-    ContentView()
-}
+#if os(macOS)
+enum AppPanel: Hashable { case run, results }
+#endif
+
+#Preview { ContentView() }
