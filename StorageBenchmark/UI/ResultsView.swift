@@ -16,11 +16,19 @@ struct ResultsView: View {
                     ResultRow(result: result)
                 }
                 .toolbar {
+                    #if os(iOS) || os(tvOS) || os(visionOS)
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Clear", role: .destructive) {
                             runner.results = []
                         }
                     }
+                    #else
+                    ToolbarItem(placement: .automatic) {
+                        Button("Clear", role: .destructive) {
+                            runner.results = []
+                        }
+                    }
+                    #endif
                 }
             }
         }

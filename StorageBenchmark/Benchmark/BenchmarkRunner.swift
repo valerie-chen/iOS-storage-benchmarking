@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 import Combine
 
 @MainActor
@@ -18,8 +17,8 @@ final class BenchmarkRunner: ObservableObject {
         isRunning = true
         progress = 0
 
-        let deviceID    = UIDevice.current.modelIdentifier
-        let osVersion   = UIDevice.current.systemVersion
+        let deviceID    = deviceModelIdentifier()
+        let osVersion   = ProcessInfo.processInfo.operatingSystemVersionString
         let scratchBase = documentsURL.appendingPathComponent("bench_scratch")
         let resultsDir  = documentsURL.appendingPathComponent("results")
 
@@ -163,15 +162,13 @@ extension Data {
     }
 }
 
-extension UIDevice {
-    /// Hardware model identifier, e.g. "iPhone16,2".
-    var modelIdentifier: String {
-        var size = 0
-        sysctlbyname("hw.machine", nil, &size, nil, 0)
-        var machine = [CChar](repeating: 0, count: size)
-        sysctlbyname("hw.machine", &machine, &size, nil, 0)
-        return String(cString: machine)
-    }
+/// Hardware model identifier, e.g. "MacBookPro18,3" or "iPhone16,2".
+private func deviceModelIdentifier() -> String {
+    var size = 0
+    sysctlbyname("hw.model", nil, &size, nil, 0)
+    var model = [CChar](repeating: 0, count: size)
+    sysctlbyname("hw.model", &model, &size, nil, 0)
+    return String(cString: model)
 }
 
 extension Int {
