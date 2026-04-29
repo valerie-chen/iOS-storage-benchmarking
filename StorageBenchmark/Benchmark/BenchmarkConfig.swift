@@ -80,3 +80,28 @@ struct BenchmarkConfig: Sendable {
     var flushMode: FlushMode = .default
     var workload:  Workload  = .smallWrite
 }
+
+struct SuiteConfig: Sendable {
+    var backends:   Set<Backend>   = Set(Backend.allCases)
+    var flushModes: Set<FlushMode> = Set(FlushMode.allCases)
+    var workloads:  Set<Workload>  = Set(Workload.allCases)
+    var repetitions: Int = 1
+
+    var combinations: [BenchmarkConfig] {
+        var configs: [BenchmarkConfig] = []
+        for b in Backend.allCases   where backends.contains(b) {
+            for f in FlushMode.allCases where flushModes.contains(f) {
+                for w in Workload.allCases  where workloads.contains(w) {
+                    configs.append(BenchmarkConfig(backend: b, flushMode: f, workload: w))
+                }
+            }
+        }
+        return configs
+    }
+
+    var totalSteps: Int {
+        combinations.reduce(0) { sum, c in
+            sum + c.workload.payloadSizes.count * c.workload.trials
+        } * max(1, repetitions)
+    }
+}

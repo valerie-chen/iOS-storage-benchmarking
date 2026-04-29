@@ -79,6 +79,79 @@ final class BenchmarkRunner: ObservableObject {
         statusMessage = "Done — \(n) result\(n == 1 ? "" : "s") saved to Documents/results/"
     }
 
+    func runSuite(_ suiteConfig: SuiteConfig) async {
+        guard !isRunning else { return }
+        isRunning = true
+        progress = 0
+
+        let deviceID    = deviceModelIdentifier()
+        let osVersion   = ProcessInfo.processInfo.operatingSystemVersionString
+        let scratchBase = documentsURL.appendingPathComponent("bench_scratch")
+        let resultsDir  = documentsURL.appendingPathComponent("results")
+
+        let configs     = suiteConfig.combinations
+        let repetitions = max(1, suiteConfig.repetitions)
+        let totalSteps  = Double(suiteConfig.totalSteps)
+
+        let collected: [BenchmarkResult] = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                var batch: [BenchmarkResult] = []
+                var done = 0.0
+
+                for rep in 1...repetitions {
+                    for config in configs {
+                        let sizes     = config.workload.payloadSizes
+                        let numWrites = config.workload.writesPerTrial
+                        let numTrials = config.workload.trials
+                        let warmupN   = max(1, Int(Double(numWrites) * 0.10))
+
+                        for payloadSize in sizes {
+                            let payload = Data.randomBytes(count: payloadSize)
+
+                            for trial in 1...numTrials {
+                                let repLabel = repetitions > 1 ? " · run \(rep)/\(repetitions)" : ""
+                                DispatchQueue.main.async { [weak self] in
+                                    self?.statusMessage =
+                                        "\(config.backend.displayName) · \(config.flushMode.displayName) · \(payloadSize.bytesFormatted) · trial \(trial)/\(numTrials)\(repLabel)"
+                                }
+
+                                let backend = config.backend.makeBackend()
+                                let runDir  = scratchBase.appendingPathComponent(UUID().uuidString)
+
+                                if let r = executeTrial(
+                                    backend:   backend,
+                                    payload:   payload,
+                                    numWrites: numWrites,
+                                    warmupN:   warmupN,
+                                    flushMode: config.flushMode,
+                                    runDir:    runDir,
+                                    trial:     trial,
+                                    deviceID:  deviceID,
+                                    osVersion: osVersion,
+                                    workload:  config.workload
+                                ) {
+                                    batch.append(r)
+                                    try? Self.saveJSON(r, to: resultsDir)
+                                }
+
+                                done += 1
+                                let p = done / totalSteps
+                                DispatchQueue.main.async { [weak self] in self?.progress = p }
+                            }
+                        }
+                    }
+                }
+
+                continuation.resume(returning: batch)
+            }
+        }
+
+        results.append(contentsOf: collected)
+        isRunning = false
+        let n = results.count
+        statusMessage = "Done — \(n) result\(n == 1 ? "" : "s") saved to Documents/results/"
+    }
+
     private static func saveJSON(_ result: BenchmarkResult, to dir: URL) throws {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
