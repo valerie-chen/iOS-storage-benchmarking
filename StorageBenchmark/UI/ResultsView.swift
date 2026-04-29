@@ -190,6 +190,7 @@ struct ResultsView: View {
                     y: .value(chartMetric.yLabel, pt.value)
                 )
                 .foregroundStyle(by: .value("Backend", pt.backend))
+                .position(by: .value("Backend", pt.backend))
             }
             .chartXAxisLabel("Payload Size")
             .chartYAxisLabel(chartMetric.yLabel)
