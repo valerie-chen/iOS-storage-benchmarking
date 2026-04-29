@@ -10,4 +10,5 @@ protocol StorageBackend: AnyObject {
 
 enum StorageError: Error {
     case notSetUp
+    case writeFailed
 }

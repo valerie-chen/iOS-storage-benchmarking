@@ -58,7 +58,7 @@ struct ResultsView: View {
         .navigationTitle("Results (\(runner.results.count))")
         .toolbar {
             ToolbarItem(placement: .automatic) {
-                Button("Clear", role: .destructive) { runner.results = [] }
+                Button("Clear", role: .destructive) { runner.clearResults() }
             }
         }
     }

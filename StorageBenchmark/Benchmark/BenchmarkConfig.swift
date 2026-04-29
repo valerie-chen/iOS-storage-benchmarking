@@ -4,6 +4,7 @@ enum Backend: String, CaseIterable, Identifiable, Sendable {
     case coreData  = "core_data"
     case appendLog = "append_log"
     case perFile   = "per_file"
+    case noOp      = "noop"
 
     var id: String { rawValue }
 
@@ -12,6 +13,7 @@ enum Backend: String, CaseIterable, Identifiable, Sendable {
         case .coreData:  return "Core Data"
         case .appendLog: return "Append Log"
         case .perFile:   return "Per-File"
+        case .noOp:      return "No-Op (calibration)"
         }
     }
 
@@ -20,6 +22,7 @@ enum Backend: String, CaseIterable, Identifiable, Sendable {
         case .coreData:  return CoreDataBackend()
         case .appendLog: return AppendLogBackend()
         case .perFile:   return PerFileBackend()
+        case .noOp:      return NoOpBackend()
         }
     }
 }
@@ -82,7 +85,8 @@ struct BenchmarkConfig: Sendable {
 }
 
 struct SuiteConfig: Sendable {
-    var backends:   Set<Backend>   = Set(Backend.allCases)
+    // noOp is excluded by default — enable explicitly for calibration runs
+    var backends:   Set<Backend>   = Set(Backend.allCases.filter { $0 != .noOp })
     var flushModes: Set<FlushMode> = Set(FlushMode.allCases)
     var workloads:  Set<Workload>  = Set(Workload.allCases)
     var repetitions: Int = 1

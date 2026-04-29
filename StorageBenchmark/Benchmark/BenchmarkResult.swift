@@ -16,4 +16,6 @@ struct BenchmarkResult: Codable, Identifiable, Sendable {
     let p95Ns: Int64
     let p99Ns: Int64
     let throughputBytesPerSec: Double
+    // Wall time for the entire measured phase (warmup excluded). Nil for results from older builds.
+    let totalTrialNs: Int64?
 }

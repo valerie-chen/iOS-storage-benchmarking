@@ -1,5 +1,8 @@
 import Foundation
 import Combine
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @MainActor
 final class BenchmarkRunner: ObservableObject {
@@ -12,10 +15,39 @@ final class BenchmarkRunner: ObservableObject {
         for: .documentDirectory, in: .userDomainMask
     )[0]
 
+    func loadPersistedResults() async {
+        guard results.isEmpty else { return }
+        let resultsDir = documentsURL.appendingPathComponent("results")
+        let loaded: [BenchmarkResult] = await Task.detached(priority: .userInitiated) {
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: resultsDir, includingPropertiesForKeys: nil
+            ) else { return [] }
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return files
+                .filter { $0.pathExtension == "json" }
+                .compactMap { url in
+                    guard let data = try? Data(contentsOf: url) else { return nil }
+                    return try? decoder.decode(BenchmarkResult.self, from: data)
+                }
+        }.value
+        results = loaded.sorted { $0.timestamp < $1.timestamp }
+    }
+
+    func clearResults() {
+        results = []
+        statusMessage = ""
+        let resultsDir = documentsURL.appendingPathComponent("results")
+        try? FileManager.default.removeItem(at: resultsDir)
+    }
+
     func run(config: BenchmarkConfig) async {
         guard !isRunning else { return }
         isRunning = true
         progress = 0
+        #if canImport(UIKit)
+        UIApplication.shared.isIdleTimerDisabled = true
+        #endif
 
         let deviceID    = deviceModelIdentifier()
         let osVersion   = ProcessInfo.processInfo.operatingSystemVersionString
@@ -75,6 +107,9 @@ final class BenchmarkRunner: ObservableObject {
 
         results.append(contentsOf: collected)
         isRunning = false
+        #if canImport(UIKit)
+        UIApplication.shared.isIdleTimerDisabled = false
+        #endif
         let n = results.count
         statusMessage = "Done — \(n) result\(n == 1 ? "" : "s") saved to Documents/results/"
     }
@@ -83,6 +118,9 @@ final class BenchmarkRunner: ObservableObject {
         guard !isRunning else { return }
         isRunning = true
         progress = 0
+        #if canImport(UIKit)
+        UIApplication.shared.isIdleTimerDisabled = true
+        #endif
 
         let deviceID    = deviceModelIdentifier()
         let osVersion   = ProcessInfo.processInfo.operatingSystemVersionString
@@ -148,6 +186,9 @@ final class BenchmarkRunner: ObservableObject {
 
         results.append(contentsOf: collected)
         isRunning = false
+        #if canImport(UIKit)
+        UIApplication.shared.isIdleTimerDisabled = false
+        #endif
         let n = results.count
         statusMessage = "Done — \(n) result\(n == 1 ? "" : "s") saved to Documents/results/"
     }
@@ -216,7 +257,8 @@ private func executeTrial(
             p50Ns: p50,
             p95Ns: p95,
             p99Ns: p99,
-            throughputBytesPerSec: throughput
+            throughputBytesPerSec: throughput,
+            totalTrialNs: totalNs
         )
     } catch {
         return nil

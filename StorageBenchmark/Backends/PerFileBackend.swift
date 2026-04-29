@@ -1,7 +1,8 @@
 import Foundation
 
 /// Writes each event to its own uniquely-named file.
-/// Aggressive flush: opens the written file and calls F_FULLFSYNC.
+/// Aggressive flush: uses a manual open/write/F_FULLFSYNC/close sequence so the fsync covers
+/// the exact fd used for the write. Also fsyncs the parent directory to make the new dirent durable.
 final class PerFileBackend: StorageBackend {
     let name = "per_file"
 
@@ -15,21 +16,30 @@ final class PerFileBackend: StorageBackend {
     }
 
     func write(_ data: Data, flushMode: FlushMode) throws {
-        let url = directory.appendingPathComponent("\(index).bin")
+        let path = directory.appendingPathComponent("\(index).bin").path
         index += 1
-        // .atomic uses a tmp file + rename — still not guaranteed durable
-        try data.write(to: url, options: [])
+
+        let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        guard fd >= 0 else { throw StorageError.writeFailed }
+        defer { close(fd) }
+
+        let written = data.withUnsafeBytes { ptr in
+            Darwin.write(fd, ptr.baseAddress!, data.count)
+        }
+        guard written == data.count else { throw StorageError.writeFailed }
+
         if flushMode == .aggressive {
-            let f = open(url.path, O_WRONLY)
-            if f >= 0 {
-                _ = fcntl(f, F_FULLFSYNC)
-                close(f)
+            _ = fcntl(fd, F_FULLFSYNC)
+            // Fsync the parent directory to make the new directory entry durable.
+            let dirFd = open(directory.path, O_RDONLY)
+            if dirFd >= 0 {
+                _ = fcntl(dirFd, F_FULLFSYNC)
+                close(dirFd)
             }
         }
     }
 
     func teardown() throws {
-        // Caller deletes the scratch directory; we just reset state.
         index = 0
     }
 }

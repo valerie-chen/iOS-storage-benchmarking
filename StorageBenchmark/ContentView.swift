@@ -25,6 +25,7 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 960, minHeight: 620)
+        .task { await runner.loadPersistedResults() }
         #else
         TabView {
             NavigationStack {
@@ -42,6 +43,7 @@ struct ContentView: View {
 //            }
 //            .tabItem { Label("Analysis", systemImage: "sparkles") }
         }
+        .task { await runner.loadPersistedResults() }
         #endif
     }
 }
