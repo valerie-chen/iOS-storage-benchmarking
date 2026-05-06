@@ -35,8 +35,8 @@ enum FlushMode: String, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .default:    return "Default (OS buffered)"
-        case .aggressive: return "Aggressive (F_FULLFSYNC)"
+        case .default:    return "Default"
+        case .aggressive: return "Aggressive"
         }
     }
 }

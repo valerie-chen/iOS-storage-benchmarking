@@ -11,9 +11,9 @@ struct ContentView: View {
         #if os(macOS)
         NavigationSplitView {
             List(selection: $selection) {
-                Label("Run",      systemImage: "play.circle"   ).tag(AppPanel.run)
-                Label("Results",  systemImage: "chart.bar.xaxis").tag(AppPanel.results)
-//                Label("Analysis", systemImage: "sparkles"       ).tag(AppPanel.analysis)
+                Label("Run",       systemImage: "play.circle"   ).tag(AppPanel.run)
+                Label("Results",   systemImage: "chart.bar.xaxis").tag(AppPanel.results)
+                Label("Analytics", systemImage: "waveform.path.ecg").tag(AppPanel.analysis)
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 140, ideal: 160)
@@ -21,7 +21,7 @@ struct ContentView: View {
             switch selection ?? .run {
             case .run:      ConfigView(config: $config, runner: runner)
             case .results:  ResultsView(runner: runner)
-            case .analysis: AnalysisView(runner: runner)
+            case .analysis: AnalyticsView(runner: runner)
             }
         }
         .frame(minWidth: 960, minHeight: 620)
@@ -38,10 +38,10 @@ struct ContentView: View {
             }
             .tabItem { Label("Results", systemImage: "chart.bar.xaxis") }
 
-//            NavigationStack {
-//                AnalysisView(runner: runner)
-//            }
-//            .tabItem { Label("Analysis", systemImage: "sparkles") }
+            NavigationStack {
+                AnalyticsView(runner: runner)
+            }
+            .tabItem { Label("Analytics", systemImage: "waveform.path.ecg") }
         }
         .task { await runner.loadPersistedResults() }
         #endif

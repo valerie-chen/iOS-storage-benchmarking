@@ -20,7 +20,6 @@ final class AppendLogBackend: StorageBackend {
         guard let fh = fileHandle else { throw StorageError.notSetUp }
         try fh.write(contentsOf: data)
         if flushMode == .aggressive {
-            // F_FULLFSYNC (51) flushes the drive write cache — stronger than fsync on APFS.
             _ = fcntl(fd, F_FULLFSYNC)
         }
     }

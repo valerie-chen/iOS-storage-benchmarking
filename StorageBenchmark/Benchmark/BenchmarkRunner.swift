@@ -34,6 +34,34 @@ final class BenchmarkRunner: ObservableObject {
         results = loaded.sorted { $0.timestamp < $1.timestamp }
     }
 
+    var csvString: String {
+        let header = "id,timestamp,device,os_version,backend,flush_mode,workload," +
+                     "payload_size_bytes,num_writes,trial,p50_ns,p95_ns,p99_ns," +
+                     "throughput_bytes_per_sec,total_trial_ns"
+        let iso = ISO8601DateFormatter()
+        var lines: [String] = [header]
+        for r in results.sorted(by: { $0.timestamp < $1.timestamp }) {
+            var cols: [String] = []
+            cols.append(r.id.uuidString)
+            cols.append(iso.string(from: r.timestamp))
+            cols.append(r.device)
+            cols.append(r.osVersion)
+            cols.append(r.backend)
+            cols.append(r.flushMode)
+            cols.append(r.workload)
+            cols.append("\(r.payloadSizeBytes)")
+            cols.append("\(r.numWrites)")
+            cols.append("\(r.trial)")
+            cols.append("\(r.p50Ns)")
+            cols.append("\(r.p95Ns)")
+            cols.append("\(r.p99Ns)")
+            cols.append("\(r.throughputBytesPerSec)")
+            cols.append(r.totalTrialNs != nil ? "\(r.totalTrialNs!)" : "")
+            lines.append(cols.joined(separator: ","))
+        }
+        return lines.joined(separator: "\n")
+    }
+
     func clearResults() {
         results = []
         statusMessage = ""

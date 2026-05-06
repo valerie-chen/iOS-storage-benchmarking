@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import UniformTypeIdentifiers
 
 // MARK: - Chart metric
 
@@ -47,16 +48,33 @@ struct ResultsView: View {
                         .padding(.vertical, 8)
                         .background(.bar)
                     Divider()
-                    chartSection
-                        .padding()
-                        .frame(minHeight: 240)
-                    Divider()
-                    resultsTable
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            chartSection
+                                .padding()
+                                .frame(minHeight: 260)
+                            Divider()
+                                .padding(.horizontal)
+                            summarySection
+                        }
+                    }
                 }
             }
         }
         .navigationTitle("Results (\(runner.results.count))")
         .toolbar {
+            ToolbarItem(placement: .automatic) {
+                ShareLink(
+                    item: CSVDocument(content: runner.csvString),
+                    preview: SharePreview(
+                        "benchmark_results.csv",
+                        image: Image(systemName: "doc.plaintext")
+                    )
+                ) {
+                    Label("Export CSV", systemImage: "square.and.arrow.up")
+                }
+                .disabled(runner.results.isEmpty)
+            }
             ToolbarItem(placement: .automatic) {
                 Button("Clear", role: .destructive) { runner.clearResults() }
             }
@@ -166,7 +184,8 @@ struct ResultsView: View {
                 let (backend, size) = meta[key]!
                 return ChartPoint(
                     id: key,
-                    backend: backend.replacingOccurrences(of: "_", with: " ").capitalized,
+                    backend: Backend(rawValue: backend)?.displayName
+                        ?? backend.replacingOccurrences(of: "_", with: " ").capitalized,
                     payloadSizeBytes: size,
                     value: vals.reduce(0, +) / Double(vals.count)
                 )
@@ -197,91 +216,144 @@ struct ResultsView: View {
         }
     }
 
-    // MARK: - Results table / list
+    // MARK: - Summary
 
-    @ViewBuilder private var resultsTable: some View {
-        #if os(macOS)
-        Table(filtered) {
-            TableColumn("Backend") { r in
-                Text(r.backend.replacingOccurrences(of: "_", with: " ").capitalized)
-            }.width(min: 80, ideal: 100)
-            TableColumn("Size") { r in
-                Text(r.payloadSizeBytes.bytesFormatted).monospacedDigit()
-            }.width(min: 55, ideal: 65)
-            TableColumn("Flush") { r in
-                Text(r.flushMode)
-            }.width(min: 65, ideal: 80)
-            TableColumn("Trial") { r in
-                Text("\(r.trial)").monospacedDigit()
-            }.width(40)
-            TableColumn("p50") { r in
-                Text(r.p50Ns.latencyFormatted).monospacedDigit()
-            }.width(min: 65, ideal: 75)
-            TableColumn("p95") { r in
-                Text(r.p95Ns.latencyFormatted).monospacedDigit()
-            }.width(min: 65, ideal: 75)
-            TableColumn("p99") { r in
-                Text(r.p99Ns.latencyFormatted).monospacedDigit()
-            }.width(min: 65, ideal: 75)
-            TableColumn("Throughput") { r in
-                Text(r.throughputBytesPerSec.throughputFormatted).monospacedDigit()
-            }.width(min: 75, ideal: 90)
+    struct SummaryRow: Identifiable {
+        let id: String
+        let payloadSizeBytes: Int
+        let p50Ns: Int64
+        let p95Ns: Int64
+        let p99Ns: Int64
+        let throughput: Double
+        let trialCount: Int
+    }
+
+    struct SummaryGroup: Identifiable {
+        let id: String
+        let backendLabel: String
+        let flushLabel: String
+        let rows: [SummaryRow]
+    }
+
+    private var summaryGroups: [SummaryGroup] {
+        // Bucket by (backend, flushMode, payloadSize)
+        var trialBuckets: [String: [BenchmarkResult]] = [:]
+        for r in filtered {
+            let key = "\(r.backend)|\(r.flushMode)|\(r.payloadSizeBytes)"
+            trialBuckets[key, default: []].append(r)
         }
-        #else
-        List(filtered) { result in
-            ResultRow(result: result)
+
+        // Roll up into per-(backend, flushMode) groups
+        var groupRows: [String: [SummaryRow]] = [:]
+        var groupMeta: [String: (String, String)] = [:]
+
+        for (key, trials) in trialBuckets {
+            let parts = key.split(separator: "|").map(String.init)
+            guard parts.count == 3, let size = Int(parts[2]) else { continue }
+            let backend = parts[0], flush = parts[1]
+            let groupKey = "\(backend)|\(flush)"
+
+            let avg = { (vals: [Double]) -> Double in vals.reduce(0, +) / Double(vals.count) }
+            let row = SummaryRow(
+                id: key,
+                payloadSizeBytes: size,
+                p50Ns: Int64(avg(trials.map { Double($0.p50Ns) })),
+                p95Ns: Int64(avg(trials.map { Double($0.p95Ns) })),
+                p99Ns: Int64(avg(trials.map { Double($0.p99Ns) })),
+                throughput: avg(trials.map { $0.throughputBytesPerSec }),
+                trialCount: trials.count
+            )
+            groupRows[groupKey, default: []].append(row)
+            groupMeta[groupKey] = (
+                Backend(rawValue: backend)?.displayName
+                    ?? backend.replacingOccurrences(of: "_", with: " ").capitalized,
+                FlushMode(rawValue: flush)?.displayName ?? flush
+            )
         }
-        #endif
+
+        return groupRows
+            .map { key, rows in
+                let (backendLabel, flushLabel) = groupMeta[key]!
+                return SummaryGroup(
+                    id: key,
+                    backendLabel: backendLabel,
+                    flushLabel: flushLabel,
+                    rows: rows.sorted { $0.payloadSizeBytes < $1.payloadSizeBytes }
+                )
+            }
+            .sorted { $0.id < $1.id }
+    }
+
+    @ViewBuilder private var summarySection: some View {
+        if summaryGroups.isEmpty {
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(summaryGroups) { group in
+                    SummaryCard(group: group)
+                }
+            }
+            .padding()
+        }
     }
 }
 
-// MARK: - Row (iOS)
+// MARK: - Summary card
 
-private struct ResultRow: View {
-    let result: BenchmarkResult
+private struct SummaryCard: View {
+    let group: ResultsView.SummaryGroup
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(result.backend.replacingOccurrences(of: "_", with: " ").capitalized)
-                    .font(.headline)
-                Spacer()
-                Text(result.payloadSizeBytes.bytesFormatted)
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 6) {
-                badge(result.flushMode)
-                badge("trial \(result.trial)")
-                Text(result.device)
-                    .font(.caption2).foregroundStyle(.tertiary)
-            }
-            HStack(spacing: 18) {
-                LatStat(label: "p50", ns: result.p50Ns)
-                LatStat(label: "p95", ns: result.p95Ns)
-                LatStat(label: "p99", ns: result.p99Ns)
-                Spacer()
-                Text(result.throughputBytesPerSec.throughputFormatted)
-                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(group.backendLabel)  ·  \(group.flushLabel)")
+                .font(.subheadline.bold())
+
+            VStack(spacing: 4) {
+                // Column headers
+                HStack {
+                    Text("Size")   .frame(width: 60, alignment: .leading)
+                    Text("p50")    .frame(width: 72, alignment: .trailing)
+                    Text("p95")    .frame(width: 72, alignment: .trailing)
+                    Text("p99")    .frame(width: 72, alignment: .trailing)
+                    Spacer()
+                    Text("Throughput").frame(width: 90, alignment: .trailing)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Divider()
+
+                ForEach(group.rows) { row in
+                    HStack {
+                        Text(row.payloadSizeBytes.bytesFormatted)
+                            .frame(width: 60, alignment: .leading)
+                        Text(row.p50Ns.latencyFormatted)
+                            .frame(width: 72, alignment: .trailing)
+                        Text(row.p95Ns.latencyFormatted)
+                            .frame(width: 72, alignment: .trailing)
+                        Text(row.p99Ns.latencyFormatted)
+                            .frame(width: 72, alignment: .trailing)
+                        Spacer()
+                        Text(row.throughput.throughputFormatted)
+                            .frame(width: 90, alignment: .trailing)
+                    }
+                    .font(.caption.monospacedDigit())
+                }
             }
         }
-        .padding(.vertical, 3)
-    }
-
-    @ViewBuilder private func badge(_ text: String) -> some View {
-        Text(text)
-            .font(.caption2)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(.quaternary, in: Capsule())
+        .padding(12)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
-private struct LatStat: View {
-    let label: String
-    let ns: Int64
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(.caption2).foregroundStyle(.secondary)
-            Text(ns.latencyFormatted).font(.caption.monospacedDigit())
+// MARK: - CSV export
+
+struct CSVDocument: Transferable {
+    let content: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { doc in
+            doc.content.data(using: .utf8) ?? Data()
         }
     }
 }
